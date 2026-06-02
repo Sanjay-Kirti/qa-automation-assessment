@@ -1,0 +1,210 @@
+{
+  "name": "Uptime Monitor — demo.realworld.show",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "e1a1b1c1-d1e1-4f1a-b1c1-d1e1f1a1b1c1",
+      "name": "Check Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 340]
+    },
+    {
+      "parameters": {
+        "url": "https://demo.realworld.show",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "e2a2b2c2-d2e2-4f2a-b2c2-d2e2f2a2b2c2",
+      "name": "Ping Website",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 340],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Analyze the HTTP response to determine if the site is up or down.\n\nconst response = $input.first().json;\n\nlet isDown = false;\nlet reason = 'Site is responding normally';\n\n// Check if the HTTP request had an error\nif (response.error) {\n  const errorStr = typeof response.error === 'string'\n    ? response.error\n    : JSON.stringify(response.error);\n\n  // These are real network errors (site is truly unreachable)\n  const networkErrors = [\n    'ECONNREFUSED',\n    'ETIMEDOUT',\n    'ENOTFOUND',\n    'EHOSTUNREACH',\n    'ECONNRESET',\n    'socket hang up',\n    'timeout'\n  ];\n\n  const isNetworkError = networkErrors.some(e =>\n    errorStr.toUpperCase().includes(e.toUpperCase())\n  );\n\n  if (isNetworkError) {\n    isDown = true;\n    reason = errorStr;\n  }\n  // If it's just a JSON parsing error, the site is UP\n  // (it returned HTML, which is expected)\n}\n\n// Build the alert message\nconst timestamp = new Date().toISOString();\nlet alertMessage;\n\nif (isDown) {\n  alertMessage = '🚨 SITE DOWN — demo.realworld.show is NOT responding! | Reason: ' + reason + ' | Time: ' + timestamp;\n} else {\n  alertMessage = '✅ All clear — demo.realworld.show is up | ' + timestamp;\n}\n\nreturn [{\n  json: {\n    isDown,\n    reason,\n    alertMessage,\n    url: 'https://demo.realworld.show',\n    checkedAt: timestamp\n  }\n}];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "e3a3b3c3-d3e3-4f3a-b3c3-d3e3f3a3b3c3",
+      "name": "Check Health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-uptime-001",
+              "leftValue": "={{ $json.isDown }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4a4b4c4-d4e4-4f4a-b4c4-d4e4f4a4b4c4",
+      "name": "Is Site Down?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 340]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL_HERE",
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ $json.alertMessage }}"
+            }
+          ]
+        },
+        "contentType": "json",
+        "options": {}
+      },
+      "id": "e5a5b5c5-d5e5-4f5a-b5c5-d5e5f5a5b5c5",
+      "name": "Send Down Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 200],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "e6a6b6c6-d6e6-4f6a-b6c6-d6e6f6a6b6c6",
+      "name": "All Good — No Action",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [880, 480]
+    },
+    {
+      "parameters": {},
+      "id": "e7a7b7c7-d7e7-4f7a-b7c7-d7e7f7a7b7c7",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 640]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_DISCORD_WEBHOOK_URL_HERE",
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "⚠️ Uptime Monitor workflow crashed — check n8n for details"
+            }
+          ]
+        },
+        "contentType": "json",
+        "options": {}
+      },
+      "id": "e8a8b8c8-d8e8-4f8a-b8c8-d8e8f8a8b8c8",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 640]
+    }
+  ],
+  "connections": {
+    "Check Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Ping Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ping Website": {
+      "main": [
+        [
+          {
+            "node": "Check Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Health": {
+      "main": [
+        [
+          {
+            "node": "Is Site Down?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Site Down?": {
+      "main": [
+        [
+          {
+            "node": "Send Down Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All Good — No Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}
